@@ -147,7 +147,7 @@ public struct ASN1Helper {
 
     // TLV Parsing
     public static func parseTLV(from data: Data, at offset: Int = 0) -> (tag: UInt8, value: Data, totalLength: Int)? {
-        guard offset < data.count else { return nil }
+        guard offset >= 0, offset < data.count else { return nil }
         let tag = data[offset]
         var current = offset + 1
         guard current < data.count else { return nil }
@@ -160,16 +160,19 @@ public struct ASN1Helper {
             length = Int(firstLen)
         } else {
             let numBytes = Int(firstLen & 0x7F)
-            guard numBytes > 0, current + numBytes <= data.count else { return nil }
+            // ASN.1 长度字段最多 8 字节；错误密码解出的乱数据可能让长度溢出成负数或巨大值，
+            // 以前会在 subdata 处直接 trap（-29004 之外的另一路闪退源），这里改为安全返回 nil。
+            guard numBytes > 0, numBytes <= MemoryLayout<Int>.size, current + numBytes <= data.count else { return nil }
             var len = 0
             for i in 0..<numBytes {
+                guard len <= (Int.max >> 8) else { return nil }
                 len = (len << 8) | Int(data[current + i])
             }
             current += numBytes
             length = len
         }
 
-        guard current + length <= data.count else { return nil }
+        guard length >= 0, length <= data.count - current else { return nil }
         let value = data.subdata(in: current..<current + length)
         let total = current + length - offset
         return (tag, value, total)

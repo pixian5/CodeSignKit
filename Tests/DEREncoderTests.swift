@@ -98,4 +98,11 @@ struct DEREncoderTests {
         // Check Outer Set tag 0x31
         #expect(der[0] == 0x31)
     }
+
+    @Test
+    func parseTLVRejectsOverflowingLength() throws {
+        // 长度字段 8 字节且最高位为 1，旧实现会算出负数并让 Data.subdata trap。
+        let malformed = Data([0x30, 0x88, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF])
+        #expect(ASN1Helper.parseTLV(from: malformed) == nil)
+    }
 }
